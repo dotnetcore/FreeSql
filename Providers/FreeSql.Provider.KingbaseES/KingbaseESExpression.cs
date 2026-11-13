@@ -376,7 +376,10 @@ namespace FreeSql.KingbaseES
             var left = ExpressionLambdaToSql(exp.Expression, tsc);
             switch (exp.Member.Name)
             {
-                case "Date": return $"({left})::date";
+                // KingbaseES 在 Oracle 兼容模式下 date 类型包含时分秒，::date 不会截断时间，
+                // 会导致 (列)::date = ('2026-11-04 14:09:07')::date 这类比较恒不相等。
+                // 改用 date_trunc('day', ...) 显式截断到当天零点，返回 timestamp，比较结果正确。
+                case "Date": return $"date_trunc('day', ({left})::timestamp)";
                 case "TimeOfDay": return $"extract(epoch from ({left})::time)";
                 case "DayOfWeek": return $"extract(dow from ({left})::timestamp)";
                 case "Day": return $"extract(day from ({left})::timestamp)";
