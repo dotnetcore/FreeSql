@@ -13,8 +13,7 @@ namespace FreeSql.IoTDB
     internal sealed class IoTDBSessionDataReader : DbDataReader
     {
         private readonly SessionDataSet _dataSet;
-        private readonly IoTDBConnection _connection;
-        private readonly bool _closeConnection;
+        private readonly Action _closeConnection;
         private readonly List<string> _columnNames;
         private readonly IReadOnlyList<string> _serverNames;
         private readonly List<Type> _columnTypes;
@@ -25,9 +24,11 @@ namespace FreeSql.IoTDB
         private bool _closed;
 
         public IoTDBSessionDataReader(SessionDataSet dataSet, IoTDBConnection connection, bool closeConnection)
+            : this(dataSet, closeConnection ? (Action)connection.Close : null) { }
+
+        public IoTDBSessionDataReader(SessionDataSet dataSet, Action closeConnection)
         {
             _dataSet = dataSet ?? throw new ArgumentNullException(nameof(dataSet));
-            _connection = connection;
             _closeConnection = closeConnection;
             var fullNames = dataSet.GetColumnNames()
                 .Select((name, index) => string.IsNullOrWhiteSpace(name) ? "Column" + index.ToString(CultureInfo.InvariantCulture) : name)
@@ -162,7 +163,7 @@ namespace FreeSql.IoTDB
             if (_closed) return;
             _closed = true;
             _dataSet.Dispose();
-            if (_closeConnection) _connection.Close();
+            _closeConnection?.Invoke();
         }
 
         private bool ReadNextRecord()
@@ -176,7 +177,7 @@ namespace FreeSql.IoTDB
             // column names so nullable metadata and sparse series stay aligned.
             _currentValues = new object[_serverNames.Count];
             for (var i = 0; i < _serverNames.Count; i++)
-                _currentValues[i] = i == 0 && IsTimeColumn(_serverNames[i])
+                _currentValues[i] = IsTimeColumn(_serverNames[i])
                     ? (object)_dataSet.GetLong(_serverNames[i]) : _dataSet.GetObject(_serverNames[i]);
             return true;
         }

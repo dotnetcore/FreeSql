@@ -15,9 +15,10 @@ namespace FreeSql.IoTDB.Curd
 
         public override string ToSql(string field = null)
         {
+            var useTableModel = (_orm.Ado as IoTDBAdo)?.UseTableModel == true;
             if (_tables.Count != 1 || _join.Length > 0)
-                throw new NotSupportedException("IoTDB Tree queries are scoped to one device path; joins and multi-device FROM clauses are not supported.");
-            if (!string.IsNullOrWhiteSpace(_groupby) || !string.IsNullOrWhiteSpace(_having))
+                throw new NotSupportedException("IoTDB provider queries are scoped to one mapped source; joins and multi-source FROM clauses are not supported.");
+            if (!useTableModel && (!string.IsNullOrWhiteSpace(_groupby) || !string.IsNullOrWhiteSpace(_having)))
                 throw new NotSupportedException("Generic SQL GROUP BY/HAVING is not supported by the IoTDB Tree provider. Use IoTDB GROUP BY TIME with raw SQL.");
             if (_is_AsTreeCte || _diymemexpWithTempQuery != null)
                 throw new NotSupportedException("FreeSql CTE and nested-query composition is not supported by the IoTDB Tree provider.");
@@ -27,8 +28,9 @@ namespace FreeSql.IoTDB.Curd
             var table = _tables[0].Table;
             if (table == null) throw new InvalidOperationException("IoTDB requires a mapped entity device path.");
             if (_orm.CodeFirst.IsAutoSyncStructure) _orm.CodeFirst.SyncStructure(table.Type);
-            var path = IoTDBUtils.RequireDevicePath(_tableRule?.Invoke(table.Type, table.DbName) ?? table.DbName);
-            if (table.AsTableImpl != null)
+            var tableName = _tableRule?.Invoke(table.Type, table.DbName) ?? table.DbName;
+            var path = useTableModel ? IoTDBUtils.QuoteTableName(tableName) : IoTDBUtils.RequireDevicePath(tableName);
+            if (!useTableModel && table.AsTableImpl != null)
                 throw new NotSupportedException("IoTDB Tree entities cannot use FreeSql AsTable partition routing.");
 
             if (_whereGlobalFilter?.Any() == true)

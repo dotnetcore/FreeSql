@@ -14,6 +14,7 @@ namespace FreeSql.IoTDB
     internal class IoTDBAdo : AdoProvider
     {
         public string Database { get; }
+        public bool UseTableModel { get; }
 
         public IoTDBAdo() : base(DataType.IoTDB, null, null) { }
 
@@ -23,10 +24,13 @@ namespace FreeSql.IoTDB
             _util = util;
             var master = IoTDBOptions.Parse(masterConnectionString);
             Database = master.Database;
+            UseTableModel = master.UseTableModel;
             ConnectionString = master.ConnectionString;
 
             if (connectionFactory != null)
             {
+                if (UseTableModel)
+                    throw new NotSupportedException("The custom IoTDB connection factory cannot configure the Table SQL dialect. Use the provider-managed connection pool for Table model connections.");
                 var pool = new DbConnectionPool(DataType.IoTDB, connectionFactory);
                 ConnectionString = pool.TestConnection?.ConnectionString;
                 MasterPool = pool;
@@ -36,16 +40,24 @@ namespace FreeSql.IoTDB
             if (!string.IsNullOrEmpty(master.ConnectionString))
             {
                 MasterPool = new DbConnectionStringPool(DataType.IoTDB, CoreErrorStrings.S_MasterDatabase,
-                    () => new Apache.IoTDB.Data.IoTDBConnection(master.ConnectionString));
+                    () => CreateConnection(master));
             }
 
             foreach (var connectionString in slaveConnectionStrings ?? Array.Empty<string>())
             {
-                var slave = IoTDBOptions.Parse(connectionString);
+                var slave = IoTDBOptions.Parse(connectionString, UseTableModel);
+                if (slave.UseTableModel != UseTableModel)
+                    throw new ArgumentException("All IoTDB connections in a FreeSql provider must use the same model.", nameof(slaveConnectionStrings));
                 SlavePools.Add(new DbConnectionStringPool(DataType.IoTDB,
                     $"{CoreErrorStrings.S_SlaveDatabase}{SlavePools.Count + 1}",
-                    () => new Apache.IoTDB.Data.IoTDBConnection(slave.ConnectionString)));
+                    () => CreateConnection(slave)));
             }
+        }
+
+        static DbConnection CreateConnection(IoTDBOptions options)
+        {
+            if (options.UseTableModel) return new IoTDBTableConnection(options.ConnectionString, options.Database);
+            return new Apache.IoTDB.Data.IoTDBConnection(options.ConnectionString);
         }
 
         public override object AddslashesProcessParam(object param, Type mapType, ColumnInfo mapColumn)
@@ -55,7 +67,7 @@ namespace FreeSql.IoTDB
             return IoTDBSqlParameterBinder.ToLiteral(param);
         }
 
-        public override DbCommand CreateCommand() => new IoTDBCommand();
+        public override DbCommand CreateCommand() => UseTableModel ? (DbCommand)new IoTDBTableCommand() : new IoTDBCommand();
 
         public override DbParameter[] GetDbParamtersByObject(string sql, object obj)
         {
