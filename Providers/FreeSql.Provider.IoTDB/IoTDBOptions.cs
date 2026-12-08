@@ -8,11 +8,13 @@ namespace FreeSql.IoTDB
     {
         public string ConnectionString { get; private set; }
         public string Database { get; private set; }
+        public bool UseTableModel { get; private set; }
         public bool UseAdoConnectionPool { get; private set; }
 
-        public static IoTDBOptions Parse(string connectionString)
+        public static IoTDBOptions Parse(string connectionString, bool? defaultTableModel = null)
         {
             var options = new IoTDBOptions();
+            options.UseTableModel = defaultTableModel ?? false;
             if (connectionString == null) return options;
 
             var raw = connectionString;
@@ -27,6 +29,16 @@ namespace FreeSql.IoTDB
             {
                 if (!builder.TryGetValue(key, out var value)) continue;
                 if (options.Database == null) options.Database = Convert.ToString(value);
+                builder.Remove(key);
+            }
+
+            foreach (var key in new[] { "Model", "SqlDialect", "sql_dialect" })
+            {
+                if (!builder.TryGetValue(key, out var value)) continue;
+                var model = Convert.ToString(value)?.Trim();
+                if (string.Equals(model, "Tree", StringComparison.OrdinalIgnoreCase)) options.UseTableModel = false;
+                else if (string.Equals(model, "Table", StringComparison.OrdinalIgnoreCase)) options.UseTableModel = true;
+                else throw new ArgumentException($"IoTDB model '{model}' is not supported. Use Tree or Table.", key);
                 builder.Remove(key);
             }
 

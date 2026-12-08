@@ -22,6 +22,9 @@ namespace FreeSql.IoTDB
 
         public List<DbTableInfo> GetTablesByDatabase(params string[] database)
         {
+            if ((_orm.Ado as IoTDBAdo)?.UseTableModel == true)
+                return GetTableModelTables(database);
+
             var prefix = database?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
             if (string.IsNullOrWhiteSpace(prefix)) prefix = (_orm.Ado as IoTDBAdo)?.Database;
             var sql = string.IsNullOrWhiteSpace(prefix)
@@ -82,7 +85,13 @@ namespace FreeSql.IoTDB
         public DbTableInfo GetTableByName(string name, bool ignoreCase = true)
         {
             var comparer = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            return GetTablesByDatabase().FirstOrDefault(table => string.Equals(table.Name, name, comparer));
+            var parts = name?.Split('.');
+            var tables = (_orm.Ado as IoTDBAdo)?.UseTableModel == true && parts?.Length == 2
+                ? GetTablesByDatabase(parts[0])
+                : GetTablesByDatabase();
+            return tables.FirstOrDefault(table =>
+                string.Equals(table.Name, name, comparer) ||
+                string.Equals(string.IsNullOrWhiteSpace(table.Schema) ? table.Name : table.Schema + "." + table.Name, name, comparer));
         }
 
         public bool ExistsTable(string name, bool ignoreCase = true) => GetTableByName(name, ignoreCase) != null;
@@ -108,7 +117,116 @@ namespace FreeSql.IoTDB
         public string GetCsParse(DbColumnInfo column) => "Convert.ChangeType({0}, typeof(" + GetCsType(column) + "), System.Globalization.CultureInfo.InvariantCulture)";
         public List<DbEnumInfo> GetEnumsByDatabase(params string[] database) => new List<DbEnumInfo>();
 
-        static (Type CsType, DbType DbType, string DbName) ParseDataType(string value)
+        List<DbTableInfo> GetTableModelTables(string[] database)
+        {
+            var selectedDatabase = database?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (string.IsNullOrWhiteSpace(selectedDatabase)) selectedDatabase = (_orm.Ado as IoTDBAdo)?.Database;
+
+            if (!string.IsNullOrWhiteSpace(selectedDatabase))
+                return GetTableModelTablesInDatabase(selectedDatabase);
+
+            return GetDatabases()
+                .SelectMany(GetTableModelTablesInDatabase)
+                .OrderBy(table => table.Schema, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(table => table.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        List<DbTableInfo> GetTableModelTablesInDatabase(string database)
+        {
+            var quotedDatabase = IoTDBUtils.QuoteDatabaseName(database);
+            var tableRows = _orm.Ado.ExecuteArray(CommandType.Text, "SHOW TABLES FROM " + quotedDatabase);
+            var tables = new List<DbTableInfo>();
+
+            foreach (var row in tableRows)
+            {
+                if (row == null || row.Length == 0) continue;
+                var tableName = Convert.ToString(row[0], System.Globalization.CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(tableName)) continue;
+
+                var qualifiedName = database.Trim() + "." + tableName;
+                var describeSql = "DESCRIBE " + IoTDBUtils.QuoteTableName(qualifiedName);
+                var columns = _orm.Ado.ExecuteArray(CommandType.Text, describeSql);
+                tables.Add(BuildTableModelTable(database.Trim(), tableName, columns));
+            }
+
+            return tables;
+        }
+
+        internal static DbTableInfo BuildTableModelTable(string database, string tableName, object[][] rows)
+        {
+            var table = new DbTableInfo
+            {
+                Id = string.IsNullOrWhiteSpace(database) ? tableName : database + "." + tableName,
+                Schema = database,
+                Name = tableName,
+                Type = DbTableType.TABLE
+            };
+            var hasTimeColumn = false;
+
+            foreach (var row in rows ?? Array.Empty<object[]>())
+            {
+                if (row == null || row.Length < 2) continue;
+                var columnName = Convert.ToString(row[0], System.Globalization.CultureInfo.InvariantCulture);
+                var dataType = Convert.ToString(row[1], System.Globalization.CultureInfo.InvariantCulture);
+                var category = row.Length > 2
+                    ? Convert.ToString(row[2], System.Globalization.CultureInfo.InvariantCulture)
+                    : string.Empty;
+                if (string.IsNullOrWhiteSpace(columnName) || string.IsNullOrWhiteSpace(dataType)) continue;
+
+                var type = ParseDataType(dataType, true);
+                var isTime = string.Equals(category, "TIME", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(columnName, "time", StringComparison.OrdinalIgnoreCase);
+                var isTag = string.Equals(category, "TAG", StringComparison.OrdinalIgnoreCase);
+                if (!isTime && !isTag &&
+                    !string.Equals(category, "ATTRIBUTE", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(category, "FIELD", StringComparison.OrdinalIgnoreCase))
+                    throw new NotSupportedException($"Table column '{columnName}' has an unsupported category '{category}'.");
+                if (isTime && type.DbName != "TIMESTAMP")
+                    throw new NotSupportedException($"Table TIME column '{columnName}' must use the TIMESTAMP type.");
+                if ((isTag || string.Equals(category, "ATTRIBUTE", StringComparison.OrdinalIgnoreCase)) && type.DbName != "STRING")
+                    throw new NotSupportedException($"Table TAG and ATTRIBUTE columns must use the STRING type. Invalid column: '{columnName}'.");
+
+                var column = new DbColumnInfo
+                {
+                    Name = columnName,
+                    CsType = isTime ? typeof(DateTime) : type.CsType,
+                    DbType = (int)(isTime ? DbType.DateTime : type.DbType),
+                    DbTypeText = isTime ? "TIMESTAMP" : type.DbName,
+                    DbTypeTextFull = isTime ? "TIMESTAMP" : type.DbName,
+                    IsPrimary = isTime || isTag,
+                    IsNullable = !isTime && !isTag,
+                    Position = table.Columns.Count
+                };
+                column.Table = table;
+                table.Columns.Add(column);
+                if (column.IsPrimary) table.Primarys.Add(column);
+                if (isTime) hasTimeColumn = true;
+            }
+
+            if (!hasTimeColumn)
+            {
+                var timeColumn = new DbColumnInfo
+                {
+                    Table = table,
+                    Name = "time",
+                    CsType = typeof(DateTime),
+                    DbType = (int)DbType.DateTime,
+                    DbTypeText = "TIMESTAMP",
+                    DbTypeTextFull = "TIMESTAMP",
+                    IsPrimary = true,
+                    IsNullable = false,
+                    Position = 0
+                };
+                table.Columns.Insert(0, timeColumn);
+                table.Primarys.Insert(0, timeColumn);
+                for (var index = 1; index < table.Columns.Count; index++) table.Columns[index].Position = index;
+            }
+
+            return table;
+        }
+
+        static (Type CsType, DbType DbType, string DbName) ParseDataType(string value, bool strict = false)
         {
             switch ((value ?? string.Empty).Trim().ToUpperInvariant())
             {
@@ -120,9 +238,12 @@ namespace FreeSql.IoTDB
                 case "BLOB": return (typeof(byte[]), DbType.Binary, "BLOB");
                 case "TIMESTAMP": return (typeof(DateTime), DbType.DateTime, "TIMESTAMP");
                 case "DATE": return (typeof(DateTime), DbType.Date, "DATE");
+                case "STRING": return (typeof(string), DbType.String, "STRING");
                 case "TEXT":
-                case "STRING":
-                default: return (typeof(string), DbType.String, "TEXT");
+                    return (typeof(string), DbType.String, "TEXT");
+                default:
+                    if (strict) throw new NotSupportedException($"Table column type '{value}' is not supported.");
+                    return (typeof(string), DbType.String, "TEXT");
             }
         }
 

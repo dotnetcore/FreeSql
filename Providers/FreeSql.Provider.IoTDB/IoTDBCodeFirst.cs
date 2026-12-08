@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using FreeSql.DatabaseModel;
 using FreeSql.Internal;
@@ -60,6 +61,12 @@ namespace FreeSql.IoTDB
                 if (table == null || table.ColumnsByPosition == null || table.ColumnsByPosition.Length == 0)
                     throw new InvalidOperationException("IoTDB CodeFirst requires an entity with a timestamp column and at least one measurement.");
 
+                if ((_orm.Ado as IoTDBAdo)?.UseTableModel == true)
+                {
+                    statements.Add(CreateTableModelDDL(table, item.tableName));
+                    continue;
+                }
+
                 var devicePath = _commonUtils is IoTDBUtils
                     ? IoTDBUtils.RequireDevicePath(string.IsNullOrWhiteSpace(item.tableName) ? table.DbName : item.tableName)
                     : table.DbName;
@@ -81,6 +88,28 @@ namespace FreeSql.IoTDB
             return statements.Count == 0 ? null : string.Join(Environment.NewLine, statements);
         }
 
+        private static string CreateTableModelDDL(TableInfo table, string tableName)
+        {
+            var tableIdentifier = IoTDBUtils.RequireTableName(string.IsNullOrWhiteSpace(tableName) ? table.DbName : tableName);
+            var timeColumn = FindTimeColumn(table);
+            var columns = table.ColumnsByPosition.Where(column => column != timeColumn).ToArray();
+            if (columns.Length == 0)
+                throw new InvalidOperationException($"IoTDB entity '{table.Type.FullName}' must define at least one table column besides its implicit time column.");
+
+            var definitions = new List<string>();
+            foreach (var column in columns)
+            {
+                var name = IoTDBUtils.QuoteTableColumnName(column.Attribute.Name);
+                var type = ResolveIoTDBType(column, true);
+                var role = GetColumnRole(table, column);
+                if ((role == IoTDBColumnRole.Tag || role == IoTDBColumnRole.Attribute) && type != "STRING")
+                    throw new NotSupportedException($"Table TAG and ATTRIBUTE columns must use the STRING type. Invalid column: '{column.CsName}'.");
+                definitions.Add($"{name} {type} {role.ToString().ToUpperInvariant()}");
+            }
+
+            return $"CREATE TABLE IF NOT EXISTS {IoTDBUtils.QuoteTableName(tableIdentifier)} ({string.Join(", ", definitions)});";
+        }
+
         internal static ColumnInfo FindTimeColumn(TableInfo table)
         {
             var timeColumns = table.ColumnsByPosition.Where(column =>
@@ -91,7 +120,7 @@ namespace FreeSql.IoTDB
             return timeColumns[0];
         }
 
-        internal static string ResolveIoTDBType(ColumnInfo column)
+        internal static string ResolveIoTDBType(ColumnInfo column, bool tableModel = false)
         {
             var explicitType = column.Attribute.DbType;
             if (!string.IsNullOrWhiteSpace(explicitType))
@@ -99,14 +128,28 @@ namespace FreeSql.IoTDB
                 var normalized = explicitType.Trim().ToUpperInvariant();
                 if (normalized.EndsWith(" NOT NULL", StringComparison.Ordinal))
                     normalized = normalized.Substring(0, normalized.Length - " NOT NULL".Length);
-                if (new[] { "BOOLEAN", "INT32", "INT64", "FLOAT", "DOUBLE", "TEXT", "STRING", "BLOB", "DATE", "TIMESTAMP" }.Contains(normalized)) return normalized;
+                if (new[] { "BOOLEAN", "INT32", "INT64", "FLOAT", "DOUBLE", "TEXT", "STRING", "BLOB", "DATE", "TIMESTAMP" }.Contains(normalized))
+                    return tableModel && normalized == "TEXT" ? "STRING" : normalized;
                 throw new NotSupportedException($"IoTDB measurement type '{explicitType}' on '{column.CsName}' is not supported.");
             }
 
             var type = Nullable.GetUnderlyingType(column.Attribute.MapType) ?? column.Attribute.MapType;
             if (type.IsEnum) type = Enum.GetUnderlyingType(type);
-            if (DataTypes.TryGetValue(type, out var dbType)) return dbType;
+            if (DataTypes.TryGetValue(type, out var dbType)) return tableModel && dbType == "TEXT" ? "STRING" : dbType;
             throw new NotSupportedException($"IoTDB Tree does not support CLR measurement type '{column.Attribute.MapType.FullName}' on '{column.CsName}'. Set a supported IoTDB DbType or a supported MapType.");
+        }
+
+        private static IoTDBColumnRole GetColumnRole(TableInfo table, ColumnInfo column)
+        {
+            var property = table.Type.GetProperty(column.CsName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var explicitRole = property?.GetCustomAttribute<IoTDBColumnAttribute>()?.Role;
+            if (explicitRole.HasValue)
+            {
+                if (!Enum.IsDefined(typeof(IoTDBColumnRole), explicitRole.Value))
+                    throw new ArgumentOutOfRangeException(nameof(column), $"Invalid Table column role on '{column.CsName}'.");
+                return explicitRole.Value;
+            }
+            return column.Attribute.IsPrimary ? IoTDBColumnRole.Tag : IoTDBColumnRole.Field;
         }
 
         static bool IsSafeMeasurementName(string name) => IoTDBUtils.IsDevicePath("root.db." + name);

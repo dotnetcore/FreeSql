@@ -14,6 +14,7 @@ namespace FreeSql.IoTDB
     internal sealed class IoTDBUtils : CommonUtils
     {
         static readonly Regex PathPattern = new Regex(@"^root(?:\.[\p{L}_$][\p{L}\p{N}_$-]*)+$", RegexOptions.Compiled);
+        static readonly Regex TableNodePattern = new Regex(@"^[\p{L}_$][\p{L}\p{N}_$-]*$", RegexOptions.Compiled);
 
         public IoTDBUtils(IFreeSql orm) : base(orm) { }
 
@@ -53,10 +54,16 @@ namespace FreeSql.IoTDB
             {
                 var value = (name[0] ?? string.Empty).Trim();
                 if (value.StartsWith("(", StringComparison.Ordinal) && value.EndsWith(")", StringComparison.Ordinal)) return value;
+                if ((_orm.Ado as IoTDBAdo)?.UseTableModel == true)
+                {
+                    if (value.StartsWith("`", StringComparison.Ordinal) && value.EndsWith("`", StringComparison.Ordinal)) return value;
+                    return IsTableName(value) ? QuoteTableName(value) : QuoteIdentifier(value);
+                }
                 if (IsDevicePath(value)) return value;
                 if (value.StartsWith("`", StringComparison.Ordinal) && value.EndsWith("`", StringComparison.Ordinal)) return value;
                 return "`" + value.Replace("`", "``") + "`";
             }
+            if ((_orm.Ado as IoTDBAdo)?.UseTableModel == true) return string.Join(".", name.Select(QuoteIdentifier));
             return string.Join(".", name.Select(part => QuotePathNode(part)));
         }
 
@@ -86,6 +93,44 @@ namespace FreeSql.IoTDB
             if (!IsDevicePath(value))
                 throw new ArgumentException($"IoTDB Tree entity names must be absolute device paths such as root.database.device. Invalid path: '{value}'.");
             return value;
+        }
+
+        internal static string RequireTableName(string value)
+        {
+            if (!IsTableName(value))
+                throw new ArgumentException($"IoTDB Table entity names must be a table identifier or a database-qualified table identifier. Invalid name: '{value}'.");
+            return value.Trim();
+        }
+
+        internal static string QuoteTableName(string value) => string.Join(".", RequireTableName(value).Split('.').Select(QuoteIdentifier));
+
+        internal static string QuoteDatabaseName(string value)
+        {
+            var database = (value ?? string.Empty).Trim();
+            if (!TableNodePattern.IsMatch(database))
+                throw new ArgumentException($"Invalid Table database identifier '{value}'.");
+            return QuoteIdentifier(database);
+        }
+
+        internal static string QuoteTableColumnName(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Contains("."))
+                throw new ArgumentException($"Invalid IoTDB Table column name '{value}'.");
+            return QuoteIdentifier(value);
+        }
+
+        static bool IsTableName(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            var nodes = value.Trim().Split('.');
+            return nodes.Length <= 2 && nodes.All(node => TableNodePattern.IsMatch(node));
+        }
+
+        static string QuoteIdentifier(string value)
+        {
+            var node = (value ?? string.Empty).Trim();
+            if (!TableNodePattern.IsMatch(node)) throw new ArgumentException($"Invalid IoTDB Table identifier '{value}'.");
+            return "`" + node.Replace("`", "``") + "`";
         }
 
         static string QuotePathNode(string value)
