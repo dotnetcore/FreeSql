@@ -37,7 +37,7 @@ namespace FreeSql.KingbaseES
         {
             var userIdMatch = Regex.Match(connectionString, @"(User\s+Id|Uid)\s*=\s*([^;]+)", RegexOptions.IgnoreCase);
             if (userIdMatch.Success == false) throw new Exception(@"从 ConnectionString 中无法匹配 (User\s+Id|Uid)\s*=\s*([^;]+)");
-            return userIdMatch.Groups[2].Value.Trim().ToUpper();
+            return userIdMatch.Groups[2].Value.Trim().ToUpperInvariant();
         }
 
         public void Return(Object<DbConnection> obj, Exception exception, bool isRecreate = false)
@@ -65,7 +65,7 @@ namespace FreeSql.KingbaseES
         public int CheckAvailableInterval { get; set; } = 2;
         public int Weight { get; set; } = 1;
 
-        static ConcurrentDictionary<string, int> dicConnStrIncr = new ConcurrentDictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
+        static ConcurrentDictionary<string, int> dicConnStrIncr = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private string _connectionString;
         public string ConnectionString
         {

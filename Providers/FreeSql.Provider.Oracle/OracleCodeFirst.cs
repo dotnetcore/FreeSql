@@ -206,7 +206,7 @@ namespace FreeSql.Oracle
                         continue;
                     }
                     //如果新表，旧表在一个模式下，直接修改表名
-                    if (string.Compare(tbname[0], tboldname[0], true) == 0)
+                    if (string.Compare(tbname[0], tboldname[0], StringComparison.OrdinalIgnoreCase) == 0)
                         sbalter.Append("execute immediate 'ALTER TABLE ").Append(_commonUtils.QuoteSqlName($"{tboldname[0]}.{tboldname[1]}")).Append(" RENAME TO ").Append(_commonUtils.QuoteSqlName($"{tbname[1]}")).Append("';\r\n");
                     else
                     {
@@ -245,7 +245,7 @@ where a.owner={{0}} and a.table_name={{1}} and a.column_id is not null", tboldna
                         is_identity = string.Concat(a[7]) == "1" && string.Concat(a[8]) == "1",
                         comment = string.Concat(a[9])
                     };
-                }, StringComparer.CurrentCultureIgnoreCase);
+                }, StringComparer.OrdinalIgnoreCase);
 
                 if (istmpatler == false)
                 {
@@ -256,10 +256,10 @@ where a.owner={{0}} and a.table_name={{1}} and a.column_id is not null", tboldna
                             string.IsNullOrEmpty(tbcol.Attribute.OldName) == false && tbstruct.TryGetValue(tbcol.Attribute.OldName, out tbstructcol))
                         {
                             var isCommentChanged = tbstructcol.comment != (tbcol.Comment ?? "");
-                            if (tbcol.Attribute.DbType.StartsWith(tbstructcol.sqlType, StringComparison.CurrentCultureIgnoreCase) == false)
+                            if (tbcol.Attribute.DbType.StartsWith(tbstructcol.sqlType, StringComparison.OrdinalIgnoreCase) == false)
                             {
                                 istmpatler = true;
-                                if (tbcol.Attribute.DbType.StartsWith("varchar", StringComparison.CurrentCultureIgnoreCase) && tbstructcol.sqlType.StartsWith("varchar2", StringComparison.CurrentCultureIgnoreCase)
+                                if (tbcol.Attribute.DbType.StartsWith("varchar", StringComparison.OrdinalIgnoreCase) && tbstructcol.sqlType.StartsWith("varchar2", StringComparison.OrdinalIgnoreCase)
                                     && Regex.Match(tbcol.Attribute.DbType, @"\(\d+").Groups[0].Value == Regex.Match(tbstructcol.sqlType, @"\(\d+").Groups[0].Value)
                                     istmpatler = false;
                                 if (istmpatler) break;
@@ -271,7 +271,7 @@ where a.owner={{0}} and a.table_name={{1}} and a.column_id is not null", tboldna
                                     sbalter.Append("execute immediate 'UPDATE ").Append(_commonUtils.QuoteSqlName($"{tbname[0]}.{tbname[1]}")).Append(" SET ").Append(_commonUtils.QuoteSqlName(tbstructcol.column)).Append(" = ").Append(tbcol.DbDefaultValue.Replace("'", "''")).Append(" WHERE ").Append(_commonUtils.QuoteSqlName(tbstructcol.column)).Append(" IS NULL';\r\n");
                                 sbalter.Append("execute immediate 'ALTER TABLE ").Append(_commonUtils.QuoteSqlName($"{tbname[0]}.{tbname[1]}")).Append(" MODIFY ").Append(_commonUtils.QuoteSqlName(tbstructcol.column)).Append(" ").Append(tbcol.Attribute.IsNullable == true ? "" : "NOT").Append(" NULL';\r\n");
                             }
-                            if (string.Compare(tbstructcol.column, tbcol.Attribute.OldName, true) == 0)
+                            if (string.Compare(tbstructcol.column, tbcol.Attribute.OldName, StringComparison.OrdinalIgnoreCase) == 0)
                             {
                                 if (tbstructcol.is_identity)
                                     seqnameDel.Add(Utils.GetCsName($"{tbname[1]}_seq_{tbstructcol.column}"));
@@ -318,8 +318,8 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
                     {
                         if (string.IsNullOrEmpty(uk.Name) || uk.Columns.Any() == false) continue;
                         var ukname = ReplaceIndexName(uk.Name, tbname[1]);
-                        var dsukfind1 = dsuk.Where(a => string.Compare(a[1], ukname, true) == 0).ToArray();
-                        if (dsukfind1.Any() == false || dsukfind1.Length != uk.Columns.Length || dsukfind1.Where(a => uk.Columns.Where(b => (a[3] == "1") == uk.IsUnique && string.Compare(b.Column.Attribute.Name, a[0], true) == 0 && (a[2] == "1") == b.IsDesc).Any()).Count() != uk.Columns.Length)
+                        var dsukfind1 = dsuk.Where(a => string.Compare(a[1], ukname, StringComparison.OrdinalIgnoreCase) == 0).ToArray();
+                        if (dsukfind1.Any() == false || dsukfind1.Length != uk.Columns.Length || dsukfind1.Where(a => uk.Columns.Where(b => (a[3] == "1") == uk.IsUnique && string.Compare(b.Column.Attribute.Name, a[0], StringComparison.OrdinalIgnoreCase) == 0 && (a[2] == "1") == b.IsDesc).Any()).Count() != uk.Columns.Length)
                         {
                             if (dsukfind1.Any()) sbalter.Append("execute immediate 'DROP INDEX ").Append(_commonUtils.QuoteSqlName(ukname)).Append("';\r\n");
                             sbalter.Append("execute immediate 'CREATE ");
@@ -388,7 +388,7 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
                         string.IsNullOrEmpty(tbcol.Attribute.OldName) == false && tbstruct.TryGetValue(tbcol.Attribute.OldName, out tbstructcol))
                     {
                         insertvalue = _commonUtils.QuoteSqlName(tbstructcol.column);
-                        if (tbcol.Attribute.DbType.StartsWith(tbstructcol.sqlType, StringComparison.CurrentCultureIgnoreCase) == false)
+                        if (tbcol.Attribute.DbType.StartsWith(tbstructcol.sqlType, StringComparison.OrdinalIgnoreCase) == false)
                         {
                             var dbtypeNoneNotNull = Regex.Replace(tbcol.Attribute.DbType, @"(NOT\s+)?NULL", "").Trim();
                             if (dbtypeNoneNotNull != "CLOB" && dbtypeNoneNotNull != "NCLOB" && dbtypeNoneNotNull != "BLOB")
@@ -454,7 +454,7 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
             foreach (var seqcol in seqcols)
             {
                 var tbname = seqcol.Item2;
-                var seqname = Utils.GetCsName($"{tbname[1]}_seq_{seqcol.Item1.Attribute.Name}").ToUpper();
+                var seqname = Utils.GetCsName($"{tbname[1]}_seq_{seqcol.Item1.Attribute.Name}").ToUpperInvariant();
                 var tiggerName = seqname + "TI";
                 var tbname2 = _commonUtils.QuoteSqlName($"{tbname[0]}.{tbname[1]}");
                 var colname2 = _commonUtils.QuoteSqlName(seqcol.Item1.Attribute.Name);
@@ -479,7 +479,7 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
         internal static string GetOracleSqlTypeFullName(object[] row)
         {
             var a = row;
-            var sqlType = string.Concat(a[1]).ToUpper();
+            var sqlType = string.Concat(a[1]).ToUpperInvariant();
             var data_length = long.Parse(string.Concat(a[2]));
             long.TryParse(string.Concat(a[3]), out var data_precision);
             long.TryParse(string.Concat(a[4]), out var data_scale);
@@ -490,7 +490,7 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
             else if (Regex.IsMatch(sqlType, @"INTERVAL YEAR\(\d+\) TO MONTH", RegexOptions.IgnoreCase))
             {
             }
-            else if (sqlType.StartsWith("TIMESTAMP", StringComparison.CurrentCultureIgnoreCase))
+            else if (sqlType.StartsWith("TIMESTAMP", StringComparison.OrdinalIgnoreCase))
             {
             }
             else if (sqlType.StartsWith("BLOB"))
@@ -508,11 +508,11 @@ and not exists(select 1 from all_constraints where constraint_name = a.index_nam
             else if (sqlType.StartsWith("LONG RAW"))
             {
             }
-            else if (char_used.ToLower() == "c")
+            else if (char_used.ToLowerInvariant() == "c")
                 sqlType += sqlType.StartsWith("N") ? $"({data_length / 2})" : $"({data_length / 4} CHAR)";
-            else if (char_used.ToLower() == "b")
+            else if (char_used.ToLowerInvariant() == "b")
                 sqlType += $"({data_length} BYTE)";
-            else if (sqlType.ToLower() == "float")
+            else if (sqlType.ToLowerInvariant() == "float")
                 sqlType += $"({data_precision})";
             else if (data_precision > 0 && data_scale > 0)
                 sqlType += $"({data_precision},{data_scale})";

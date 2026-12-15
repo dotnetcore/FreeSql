@@ -19,9 +19,9 @@ namespace FreeSql.Internal.CommonProvider
         public IFreeSql _orm;
         public CommonUtils _commonUtils;
         public CommonExpression _commonExpression;
-        public Dictionary<string, bool> _ignore = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
-        public Dictionary<string, bool> _ignoreInsertValueSql = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
-        public Dictionary<string, bool> _auditValueChangedDict = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
+        public Dictionary<string, bool> _ignore = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, bool> _ignoreInsertValueSql = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, bool> _auditValueChangedDict = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         public TableInfo _table;
         public Func<string, string> _tableRule;
         public string _noneParameterFlag = "c";
@@ -586,8 +586,8 @@ namespace FreeSql.Internal.CommonProvider
                 newname = _tableRule(tbname);
             if (newname == tbname) return tbname;
             if (string.IsNullOrEmpty(newname)) return tbname;
-            if (_orm.CodeFirst.IsSyncStructureToLower) newname = newname.ToLower();
-            if (_orm.CodeFirst.IsSyncStructureToUpper) newname = newname.ToUpper();
+            if (_orm.CodeFirst.IsSyncStructureToLower) newname = newname.ToLowerInvariant();
+            if (_orm.CodeFirst.IsSyncStructureToUpper) newname = newname.ToUpperInvariant();
             if (_isAutoSyncStructure) _orm.CodeFirst.SyncStructure(_table?.Type, newname);
             return newname;
         }

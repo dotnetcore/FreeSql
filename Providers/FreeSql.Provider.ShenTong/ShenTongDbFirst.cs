@@ -33,7 +33,7 @@ namespace FreeSql.ShenTong
             var isarray = dbtype?.EndsWith("[]") == true;
             if (isarray) dbtype = dbtype.Remove(dbtype.Length - 2);
             OscarDbType ret = OscarDbType.Oidvector;
-            switch (dbtype?.ToLower().TrimStart('_'))
+            switch (dbtype?.ToLowerInvariant().TrimStart('_'))
             {
                 case "int2": ret = OscarDbType.SmallInt; break;
                 case "int4": ret = OscarDbType.Integer; break;
@@ -128,7 +128,7 @@ namespace FreeSql.ShenTong
             if (string.IsNullOrEmpty(name)) return false;
             var tbname = _commonUtils.SplitTableName(name);
             if (tbname?.Length == 1) tbname = new[] { "PUBLIC", tbname[0] };
-            if (ignoreCase) tbname = tbname.Select(a => a.ToLower()).ToArray();
+            if (ignoreCase) tbname = tbname.Select(a => a.ToLowerInvariant()).ToArray();
             var sql = $@"
 select
 1
@@ -155,7 +155,7 @@ where {(ignoreCase ? "lower(b.nspname)" : "b.nspname")}={_commonUtils.FormatSql(
             {
                 tbname = _commonUtils.SplitTableName(tablename);
                 if (tbname?.Length == 1) tbname = new[] { "PUBLIC", tbname[0] };
-                if (ignoreCase) tbname = tbname.Select(a => a.ToLower()).ToArray();
+                if (ignoreCase) tbname = tbname.Select(a => a.ToLowerInvariant()).ToArray();
                 dbs = new[] { olddatabase };
             }
             var tables = new List<DbTableInfo>();
@@ -292,7 +292,7 @@ where {loc8.ToString().Replace("a.table_name", "ns.nspname || '.' || c.relname")
                     string typtype = string.Concat(row[9]);
                     string owner = string.Concat(row[10]);
                     int attnum = int.Parse(string.Concat(row[11]));
-                    switch (sqlType.ToLower())
+                    switch (sqlType.ToLowerInvariant())
                     {
                         case "bool": case "name": case "bit": case "varbit": case "bpchar": case "varchar": case "bytea": case "text": case "uuid": break;
                         default: max_length *= 8; break;
@@ -306,7 +306,7 @@ where {loc8.ToString().Replace("a.table_name", "ns.nspname || '.' || c.relname")
                     if (sqlType.StartsWith("_")) sqlType = sqlType.Substring(1);
                     if (max_length > 0)
                     {
-                        switch (sqlType.ToLower())
+                        switch (sqlType.ToLowerInvariant())
                         {
                             //case "numeric": sqlType += $"({max_length})"; break;
                             case "bpchar": case "varchar": case "bytea": case "bit": case "varbit": sqlType += $"({max_length})"; break;

@@ -21,8 +21,8 @@ namespace FreeSql.Internal.CommonProvider
         public CommonUtils _commonUtils;
         public CommonExpression _commonExpression;
         public bool _doNothing = false;
-        public Dictionary<string, bool> _updateIgnore = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
-        public Dictionary<string, bool> _auditValueChangedDict = new Dictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
+        public Dictionary<string, bool> _updateIgnore = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, bool> _auditValueChangedDict = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, string> _updateSetDict = new Dictionary<string, string>();
         public TableInfo _table;
         public ColumnInfo[] _tempPrimarys;
@@ -239,8 +239,8 @@ namespace FreeSql.Internal.CommonProvider
                 newname = _tableRule(tbname);
             if (newname == tbname) return tbname;
             if (string.IsNullOrEmpty(newname)) return tbname;
-            if (_orm.CodeFirst.IsSyncStructureToLower) newname = newname.ToLower();
-            if (_orm.CodeFirst.IsSyncStructureToUpper) newname = newname.ToUpper();
+            if (_orm.CodeFirst.IsSyncStructureToLower) newname = newname.ToLowerInvariant();
+            if (_orm.CodeFirst.IsSyncStructureToUpper) newname = newname.ToUpperInvariant();
             if (_isAutoSyncStructure) _orm.CodeFirst.SyncStructure(_table?.Type, newname);
             return newname;
         }
