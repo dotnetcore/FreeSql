@@ -103,7 +103,7 @@ namespace FreeSql.KingbaseES
         {
             if (string.IsNullOrEmpty(parameterName)) parameterName = $"p_{_params?.Count}";
             if (value != null) value = getParamterValue(type, value);
-            var ret = new KdbndpParameter { ParameterName = QuoteParamterName(parameterName), Value = value };
+            var ret = new KdbndpParameter { ParameterName = QuoteParamterName(parameterName), Value = value ?? DBNull.Value };
             //if (value.GetType().IsEnum || value.GetType().GenericTypeArguments.FirstOrDefault()?.IsEnum == true) {
             //	ret.DataTypeName = "";
             //} else {
@@ -129,7 +129,7 @@ namespace FreeSql.KingbaseES
             Utils.GetDbParamtersByObject<KdbndpParameter>(sql, obj, null, (name, type, value) =>
             {
                 if (value != null) value = getParamterValue(type, value);
-                var ret = new KdbndpParameter { ParameterName = $"@{name.ToUpperInvariant()}", Value = value };
+                var ret = new KdbndpParameter { ParameterName = $"@{name.ToUpperInvariant()}", Value = value ?? DBNull.Value };
                 //if (value.GetType().IsEnum || value.GetType().GenericTypeArguments.FirstOrDefault()?.IsEnum == true) {
                 //	ret.DataTypeName = "";
                 //} else {
