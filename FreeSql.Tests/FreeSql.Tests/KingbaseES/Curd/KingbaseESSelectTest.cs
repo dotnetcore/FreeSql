@@ -114,6 +114,23 @@ namespace FreeSql.Tests.KingbaseES
             //    limit 0, 1))
         }
 
+        /// <summary>
+        /// .Date 必须生成 date_trunc 截断。
+        /// KingbaseES 在 Oracle 兼容模式下 date 类型含时分秒，::date 不截断时间，
+        /// 会导致 (列)::date = ('...14:09:07')::date 恒不相等，查询静默返回空集。
+        /// </summary>
+        [Fact]
+        public void DateTime_Date_UsesDateTrunc()
+        {
+            var sql = g.kingbaseES.Select<Topic>().Where(a => a.CreateTime.Date == DateTime.Now.Date).ToSql();
+
+            // 列和参数两侧都应被 date_trunc 截断
+            Assert.Contains("date_trunc('day'", sql);
+
+            // 不能残留旧实现的 ::date 转换
+            Assert.DoesNotContain("::date", sql);
+        }
+
         [Fact]
         public void Lazy()
         {
