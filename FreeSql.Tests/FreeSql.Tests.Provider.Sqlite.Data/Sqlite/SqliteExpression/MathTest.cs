@@ -87,6 +87,19 @@ namespace FreeSql.Tests.SqliteExpression
             data.Add(select.Where(a => Math.Log(a.Clicks + 0.5) == a.Clicks + 1).ToList());
         }
         [Fact]
+        public void LogValue()
+        {
+            var id = (int)g.sqlite.Insert(new Topic { Clicks = 8, CreateTime = DateTime.Now }).ExecuteIdentity();
+            var query = select.Where(a => a.Id == id);
+            Assert.Equal(Math.Log(8), query.First(a => Math.Log(a.Clicks)), 10);
+            Assert.Equal(Math.Log(8.5), query.First(a => Math.Log(a.Clicks + 0.5)), 10);
+            Assert.Equal(Math.Log(8, 2), query.First(a => Math.Log(a.Clicks, 2)), 10);
+            Assert.Equal(Math.Log(8, 10), query.First(a => Math.Log(a.Clicks, 10)), 10);
+            Assert.Equal(Math.Log10(8), query.First(a => Math.Log10(a.Clicks)), 10);
+            Assert.True(query.Where(a => Math.Log(a.Clicks) > 2).Any());
+            Assert.False(query.Where(a => Math.Log(a.Clicks, 2) > 3.5).Any());
+        }
+        [Fact]
         public void Log10()
         {
             var data = new List<object>();

@@ -438,7 +438,9 @@ namespace FreeSql.Duckdb
                     if (exp.Arguments.Count > 1 && exp.Arguments[1].Type.FullName == "System.Int32") return $"round({getExp(exp.Arguments[0])}, {getExp(exp.Arguments[1])})";
                     return $"round({getExp(exp.Arguments[0])}, 2)";
                 case "Exp": return $"exp({getExp(exp.Arguments[0])})";
-                case "Log": return $"log({getExp(exp.Arguments[0])})";
+                case "Log":
+                    if (exp.Arguments.Count > 1) return $"(ln({getExp(exp.Arguments[0])})/ln({getExp(exp.Arguments[1])}))";
+                    return $"ln({getExp(exp.Arguments[0])})";
                 case "Log10": return $"log10({getExp(exp.Arguments[0])})";
                 case "Pow": return $"power({getExp(exp.Arguments[0])}, {getExp(exp.Arguments[1])})";
                 case "Sqrt": return $"sqrt({getExp(exp.Arguments[0])})";
