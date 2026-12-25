@@ -384,7 +384,15 @@ namespace FreeSql.Sqlite
                     if (exp.Arguments.Count > 1 && exp.Arguments[1].Type.FullName == "System.Int32") return $"round({getExp(exp.Arguments[0])}, {getExp(exp.Arguments[1])})";
                     return $"round({getExp(exp.Arguments[0])})";
                 case "Exp": return $"exp({getExp(exp.Arguments[0])})";
-                case "Log": return $"log({getExp(exp.Arguments[0])})";
+#if MicrosoftData
+                case "Log": //内置函数 log(x) 以 10 为底，ln(x) 才是自然对数
+                    if (exp.Arguments.Count > 1) return $"(ln({getExp(exp.Arguments[0])})/ln({getExp(exp.Arguments[1])}))";
+                    return $"ln({getExp(exp.Arguments[0])})";
+#else
+                case "Log": //System.Data.SQLite 扩展函数 log(x) 是自然对数，没有 ln(x)
+                    if (exp.Arguments.Count > 1) return $"(log({getExp(exp.Arguments[0])})/log({getExp(exp.Arguments[1])}))";
+                    return $"log({getExp(exp.Arguments[0])})";
+#endif
                 case "Log10": return $"log10({getExp(exp.Arguments[0])})";
                 case "Pow": return $"power({getExp(exp.Arguments[0])}, {getExp(exp.Arguments[1])})";
                 case "Sqrt": return $"sqrt({getExp(exp.Arguments[0])})";
