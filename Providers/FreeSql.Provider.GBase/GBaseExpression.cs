@@ -281,7 +281,7 @@ namespace FreeSql.GBase
                         if (new[] { '%', '_', '[', ']', '*' }.Any(wildcard => args0Value.Contains(wildcard)))
                         {
                             if (exp.Method.Name == "StartsWith") return $"instr({args0Value}, {left}) = 1";
-                            if (exp.Method.Name == "EndsWith") return $"instr({args0Value}, {left}) = char_length({left})-char_length({args0Value})+1";
+                            if (exp.Method.Name == "EndsWith") return $"(char_length({left}) >= char_length({args0Value}) and substring({left} from char_length({left})-char_length({args0Value})+1) = {args0Value})";
                             return $"instr({args0Value}, {left}) > 0";
                         }
                         if (exp.Method.Name == "StartsWith") return $"{leftLike} LIKE {(args0Value.EndsWith("'") ? args0Value.Insert(args0Value.Length - 1, "%") : $"({args0Value})||'%'")}";

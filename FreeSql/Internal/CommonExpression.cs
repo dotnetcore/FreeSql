@@ -1106,7 +1106,7 @@ namespace FreeSql.Internal
                         var notBody = ExpressionLambdaToSql(notExp, tsc);
                         if (notBody.Contains(" IS NULL")) return notBody.Replace(" IS NULL", " IS NOT NULL");
                         if (notBody.Contains(" IS NOT NULL")) return notBody.Replace(" IS NOT NULL", " IS NULL");
-                        if (notBody.Contains("=")) return notBody.Replace("=", "!=");
+                        if (notBody.Contains("=") && notBody.Contains(">=") == false && notBody.Contains("<=") == false) return notBody.Replace("=", "!=");
                         if (notBody.Contains("!=")) return notBody.Replace("!=", "=");
                         return $"{notBody} = {formatSql(false, null, null, null)}";
                     }

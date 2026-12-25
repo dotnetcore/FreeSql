@@ -314,7 +314,7 @@ namespace FreeSql.Odbc.SqlServer
                         if (new[] { '%', '_', '[', ']', '*' }.Any(wildcard => args0Value.Contains(wildcard)))
                         {
                             if (exp.Method.Name == "StartsWith") return $"charindex({args0Value}, {left}) = 1";
-                            if (exp.Method.Name == "EndsWith") return $"charindex({args0Value}, {left}) = len({left})-len({args0Value})+1";
+                            if (exp.Method.Name == "EndsWith") return $"{leftLike} LIKE ('%'+replace(replace(replace({args0Value},'[','[[]'),'%','[%]'),'_','[_]'))";
                             return $"charindex({args0Value}, {left}) > 0";
                         }
                         if (exp.Method.Name == "StartsWith") return $"{leftLike} LIKE {(args0Value.EndsWith("'") ? args0Value.Insert(args0Value.Length - 1, "%") : $"(cast({args0Value} as nvarchar(max))+'%')")}";
