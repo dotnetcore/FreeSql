@@ -526,6 +526,26 @@ namespace FreeSql.Tests.SqliteExpression
             //FROM `tb_topic111333` a, `TestTypeInfo333` a__Type, `TestTypeParentInfo23123` a__Type__Parent 
             //WHERE (date_add(a__Type__Parent.`Time2`, interval (1) year) > now())
         }
+        [Theory]
+        [InlineData("2024-02-01 00:00:00", "2024-01-31 00:00:00")]
+        [InlineData("2024-03-01 12:00:00", "2024-02-28 00:00:00")]
+        [InlineData("2024-01-01 06:30:00", "2023-12-31 18:00:00")]
+        [InlineData("2023-12-31 18:00:00", "2024-01-01 06:30:00")]
+        public void SubtractTotalDaysAndTotalHours(string end, string start)
+        {
+            var endTime = DateTime.Parse(end);
+            var startTime = DateTime.Parse(start);
+            var id = (int)g.sqlite.Insert(new Topic { CreateTime = endTime }).ExecuteIdentity();
+            var query = g.sqlite.Select<Topic>().Where(a => a.Id == id);
+
+            var expected = endTime - startTime;
+            var totalHours = expected.TotalHours;
+            Assert.Equal(expected.TotalDays, query.First(a => a.CreateTime.Subtract(startTime).TotalDays), 6);
+            Assert.Equal(expected.TotalHours, query.First(a => a.CreateTime.Subtract(startTime).TotalHours), 6);
+            Assert.Equal(expected.TotalDays, query.First(a => (a.CreateTime - startTime).TotalDays), 6);
+            Assert.Equal(expected.TotalHours, query.First(a => (a.CreateTime - startTime).TotalHours), 6);
+            Assert.True(query.Where(a => (a.CreateTime - startTime).TotalHours == totalHours).Any());
+        }
         [Fact]
         public void Subtract()
         {
