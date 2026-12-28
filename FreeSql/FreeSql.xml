@@ -1505,6 +1505,33 @@
             <param name="dateTime1">时间1</param>
             <param name="dateTime2">时间2</param>
         </member>
+        <member name="M:FreeSql.SqlExt.NormalizeDatePart(System.String)">
+            <summary>
+            把 year/yy/yyyy、month/mm、day/dd 之类的别名统一成 year/quarter/month/week/day/hour/minute/second
+            </summary>
+        </member>
+        <member name="M:FreeSql.SqlExt.DateAdd(System.String,System.Int32,System.DateTimeOffset)">
+            <summary>
+            日期加减：dateTime + amount 个 datePart<para></para>
+            C#： SqlExt.DateAdd("month", -2, DateTime.Now)<para></para>
+            SQL：DATEADD(month, -2, getdate())<para></para>
+            与 DateTime.Now.AddMonths(-2) 的区别：后者在 C# 端算成常量，本方法把运算留给数据库端执行
+            </summary>
+            <param name="datePart">year/quarter/month/week/day/hour/minute/second，可带引号</param>
+            <param name="amount">加的数量，可为负数</param>
+            <param name="dateTimeOffset"></param>
+        </member>
+        <member name="M:FreeSql.SqlExt.DateAdd(System.String,System.Int32,System.DateTime)">
+            <summary>
+            日期加减：dateTime + amount 个 datePart<para></para>
+            C#： SqlExt.DateAdd("month", -2, DateTime.Now)<para></para>
+            SQL：DATEADD(month, -2, getdate())<para></para>
+            与 DateTime.Now.AddMonths(-2) 的区别：后者在 C# 端算成常量，本方法把运算留给数据库端执行
+            </summary>
+            <param name="datePart">year/quarter/month/week/day/hour/minute/second，可带引号</param>
+            <param name="amount">加的数量，可为负数</param>
+            <param name="dateTime"></param>
+        </member>
         <member name="M:FreeSql.SqlExt.Case">
             <summary>
             case when .. then .. end

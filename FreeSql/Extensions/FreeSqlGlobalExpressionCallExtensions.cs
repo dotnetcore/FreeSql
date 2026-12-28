@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Text;
@@ -484,6 +485,147 @@ namespace FreeSql
 		{
             InternalDateDiff(datePart, nameof(dateTime1), nameof(dateTime2));
             return 0;
+        }
+
+        /// <summary>
+        /// 把 year/yy/yyyy、month/mm、day/dd 之类的别名统一成 year/quarter/month/week/day/hour/minute/second
+        /// </summary>
+        private static string NormalizeDatePart(string datePart)
+        {
+            switch (datePart.Trim('\'', '"', ' ', '[').TrimEnd(']').ToLowerInvariant())
+            {
+                case "year": case "yy": case "yyyy": case "y": return "year";
+                case "quarter": case "qq": case "q": return "quarter";
+                case "month": case "mm": case "m": return "month";
+                case "week": case "wk": case "ww": case "w": return "week";
+                case "day": case "dd": case "d": return "day";
+                case "hour": case "hh": return "hour";
+                case "minute": case "mi": case "n": return "minute";
+                case "second": case "ss": case "s": return "second";
+                default: throw new NotImplementedException($"不支持的 datePart: {datePart}，可用 year/quarter/month/week/day/hour/minute/second");
+            }
+        }
+        private static void InternalDateAdd(string datePart, int amount, string amountName, string dateTimeName)
+        {
+            var up = expContext.Value;
+            var dt = up.ParsedContent[dateTimeName];
+            // amount 是常量就直接写数字（-2），是变量则用它的 SQL（@p_0），两种情况都不用在 C# 端算日期
+            var amountSql = up.RawExpression[amountName].IsParameter() ? up.ParsedContent[amountName] : amount.ToString(CultureInfo.InvariantCulture);
+
+            var part = NormalizeDatePart(datePart);
+            var partUpper = part.ToUpperInvariant();
+
+            switch (up.DataType)
+            {
+                case DataType.SqlServer:
+                case DataType.Dameng:
+                case DataType.Xugu:
+                case DataType.Firebird:
+                    // DATEADD(month, -2, getdate())
+                    up.Result = $"DATEADD({part}, {amountSql}, {dt})";
+                    break;
+
+                case DataType.MySql:
+                case DataType.OdbcMySql:
+                case DataType.CustomMySql:
+                case DataType.GBase:
+                    // DATE_ADD(now(), INTERVAL -2 MONTH)
+                    up.Result = $"DATE_ADD({dt}, INTERVAL {amountSql} {partUpper})";
+                    break;
+
+                case DataType.PostgreSQL:
+                case DataType.OdbcPostgreSQL:
+                case DataType.CustomPostgreSQL:
+                case DataType.KingbaseES:
+                case DataType.ShenTong:
+                case DataType.DuckDB:
+                    // current_timestamp + (-2) * INTERVAL '1 MONTH'
+                    // 写成乘法而不是拼 INTERVAL '字符串'，是为了 amount 是参数时也能用
+                    switch (part)
+                    {
+                        case "quarter": up.Result = $"({dt} + ({amountSql}) * INTERVAL '3 MONTH')"; break;
+                        default: up.Result = $"({dt} + ({amountSql}) * INTERVAL '1 {partUpper}')"; break;
+                    }
+                    break;
+
+                case DataType.Oracle:
+                case DataType.OdbcOracle:
+                case DataType.CustomOracle:
+                    switch (part)
+                    {
+                        case "year": case "month":
+                            up.Result = $"({dt} + NUMTOYMINTERVAL({amountSql}, '{partUpper}'))";
+                            break;
+                        case "quarter":
+                            up.Result = $"({dt} + NUMTOYMINTERVAL(({amountSql}) * 3, 'MONTH'))";
+                            break;
+                        case "week":
+                            up.Result = $"({dt} + NUMTODSINTERVAL(({amountSql}) * 7, 'DAY'))";
+                            break;
+                        default:
+                            up.Result = $"({dt} + NUMTODSINTERVAL({amountSql}, '{partUpper}'))";
+                            break;
+                    }
+                    break;
+
+                case DataType.Sqlite:
+                    // datetime(.., '-2 months')，modifier 必须是字符串，所以这里只能用常量的 amount
+                    switch (part)
+                    {
+                        case "quarter": up.Result = $"datetime({dt}, '{amount * 3} months')"; break;
+                        case "week": up.Result = $"datetime({dt}, '{amount * 7} days')"; break;
+                        default: up.Result = $"datetime({dt}, '{amount} {part}s')"; break;
+                    }
+                    break;
+
+                case DataType.ClickHouse:
+                    // addMonths(.., -2)
+                    string chFunc;
+                    switch (part)
+                    {
+                        case "year": chFunc = "addYears"; break;
+                        case "quarter": chFunc = "addQuarters"; break;
+                        case "month": chFunc = "addMonths"; break;
+                        case "week": chFunc = "addWeeks"; break;
+                        case "day": chFunc = "addDays"; break;
+                        case "hour": chFunc = "addHours"; break;
+                        case "minute": chFunc = "addMinutes"; break;
+                        default: chFunc = "addSeconds"; break;
+                    }
+                    up.Result = $"{chFunc}({dt}, {amountSql})";
+                    break;
+
+                default:
+                    throw new NotImplementedException($"暂不支持数据库类型: {up.DataType} 的 DateAdd 操作");
+            }
+        }
+        /// <summary>
+        /// 日期加减：dateTime + amount 个 datePart<para></para>
+        /// C#： SqlExt.DateAdd("month", -2, DateTime.Now)<para></para>
+        /// SQL：DATEADD(month, -2, getdate())<para></para>
+        /// 与 DateTime.Now.AddMonths(-2) 的区别：后者在 C# 端算成常量，本方法把运算留给数据库端执行
+        /// </summary>
+        /// <param name="datePart">year/quarter/month/week/day/hour/minute/second，可带引号</param>
+        /// <param name="amount">加的数量，可为负数</param>
+        /// <param name="dateTimeOffset"></param>
+        public static DateTimeOffset DateAdd(string datePart, int amount, DateTimeOffset dateTimeOffset)
+        {
+            InternalDateAdd(datePart, amount, nameof(amount), nameof(dateTimeOffset));
+            return DateTimeOffset.MinValue;
+        }
+        /// <summary>
+        /// 日期加减：dateTime + amount 个 datePart<para></para>
+        /// C#： SqlExt.DateAdd("month", -2, DateTime.Now)<para></para>
+        /// SQL：DATEADD(month, -2, getdate())<para></para>
+        /// 与 DateTime.Now.AddMonths(-2) 的区别：后者在 C# 端算成常量，本方法把运算留给数据库端执行
+        /// </summary>
+        /// <param name="datePart">year/quarter/month/week/day/hour/minute/second，可带引号</param>
+        /// <param name="amount">加的数量，可为负数</param>
+        /// <param name="dateTime"></param>
+        public static DateTime DateAdd(string datePart, int amount, DateTime dateTime)
+        {
+            InternalDateAdd(datePart, amount, nameof(amount), nameof(dateTime));
+            return DateTime.MinValue;
         }
         #endregion
 
