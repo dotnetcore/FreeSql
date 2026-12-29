@@ -421,7 +421,7 @@ namespace FreeSql.Odbc.PostgreSQL
                         if (new[] { '%', '_', '[', ']', '*' }.Any(wildcard => args0Value.Contains(wildcard)))
                         {
                             if (exp.Method.Name == "StartsWith") return $"strpos({left}, {args0Value}) = 1";
-                            if (exp.Method.Name == "EndsWith") return $"strpos({left}, {args0Value}) = char_length({left})-char_length({args0Value})+1";
+                            if (exp.Method.Name == "EndsWith") return $"right({left}, char_length({args0Value})) = {args0Value}";
                             return $"strpos({left}, {args0Value}) > 0";
                         }
                         var likeOpt = "LIKE";

@@ -290,7 +290,7 @@ namespace FreeSql.Sqlite
                         if (new[] { '%', '_', '[', ']', '*' }.Any(wildcard => args0Value.Contains(wildcard)))
                         {
                             if (exp.Method.Name == "StartsWith") return $"instr({left}, {args0Value}) = 1";
-                            if (exp.Method.Name == "EndsWith") return $"instr({left}, {args0Value}) = length({left})-length({args0Value})+1";
+                            if (exp.Method.Name == "EndsWith") return $"instr(substr({left}, length({left})-length({args0Value})+1), {args0Value}) = 1";
                             return $"instr({left}, {args0Value}) > 0";
                         }
                         if (exp.Method.Name == "StartsWith") return $"{leftLike} LIKE {(args0Value.EndsWith("'") ? args0Value.Insert(args0Value.Length - 1, "%") : $"({args0Value})||'%'")}";

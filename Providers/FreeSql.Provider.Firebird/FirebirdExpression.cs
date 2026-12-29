@@ -281,7 +281,7 @@ namespace FreeSql.Firebird
                         if (new[] { '%', '_', '[', ']', '*' }.Any(wildcard => args0Value.Contains(wildcard)))
                         {
                             if (exp.Method.Name == "StartsWith") return $"position({args0Value}, {left}) = 1";
-                            if (exp.Method.Name == "EndsWith") return $"position({args0Value}, {left}) = char_length({left})-char_length({args0Value})+1";
+                            if (exp.Method.Name == "EndsWith") return $"(char_length({left}) >= char_length({args0Value}) and right({left}, char_length({args0Value})) = {args0Value})";
                             return $"position({args0Value}, {left}) > 0";
                         }
                         if (exp.Method.Name == "StartsWith") return $"{leftLike} LIKE {(args0Value.EndsWith("'") ? args0Value.Insert(args0Value.Length - 1, "%") : $"({args0Value})||'%'")}";
