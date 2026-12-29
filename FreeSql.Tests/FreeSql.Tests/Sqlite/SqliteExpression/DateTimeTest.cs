@@ -113,6 +113,23 @@ namespace FreeSql.Tests.SqliteExpression
             //WHERE (cast(date_format(a.`CreateTime`, '%Y-%m-%d') as datetime) = cast(date_format(cast('9999/12/31 23:59:59' as datetime), '%Y-%m-%d') as datetime))
         }
         [Fact]
+        public void DateCompare()
+        {
+            var time = new DateTime(2024, 2, 29, 13, 5, 9);
+            var day = time.Date;
+            var nextDay = day.AddDays(1);
+            var id = (int)g.sqlite.Insert(new Topic { CreateTime = time }).ExecuteIdentity();
+            var query = g.sqlite.Select<Topic>().Where(a => a.Id == id);
+
+            Assert.Equal(day, query.First(a => a.CreateTime.Date));
+            Assert.True(query.Any(a => a.CreateTime.Date == day));
+            Assert.True(query.Any(a => a.CreateTime.Date >= day));
+            Assert.False(query.Any(a => a.CreateTime.Date < day));
+            Assert.True(query.Any(a => a.CreateTime.Date < nextDay));
+            Assert.True(query.Any(a => a.CreateTime >= a.CreateTime.Date));
+            Assert.True(query.Any(a => a.CreateTime.Date < DateTime.Today));
+        }
+        [Fact]
         public void Date()
         {
             var data = new List<object>();
