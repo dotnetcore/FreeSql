@@ -900,6 +900,13 @@ namespace FreeSql.Internal
                 default: return sql;
             }
         }
+        static bool IsConditionExpression(Expression exp)
+        {
+            while (exp.NodeType == ExpressionType.Convert) exp = (exp as UnaryExpression).Operand;
+            if (exp.Type.NullableTypeOrThis() != typeof(bool)) return false;
+            if (exp is BinaryExpression || exp is MethodCallExpression || exp.NodeType == ExpressionType.Not) return true;
+            return exp is MemberExpression memExp && memExp.Member.Name == "HasValue" && memExp.Expression?.Type.IsNullableType() == true;
+        }
         public string ExpressionBinary(string oper, Expression leftExp, Expression rightExp, ExpTSC tsc)
         {
             if (
@@ -1047,6 +1054,12 @@ namespace FreeSql.Internal
                         else if (right == falseVal) return left;
                     }
                 }
+            }
+            if (oper == "=" || oper == "<>")
+            {
+                //a.IsPaid == a.PayTime.HasValue
+                if (IsConditionExpression(leftExp) && left.Contains(' ')) left = $"({left})";
+                if (IsConditionExpression(rightExp) && right.Contains(' ')) right = $"({right})";
             }
             if (left == "NULL")
             {
