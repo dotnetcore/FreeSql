@@ -691,13 +691,6 @@
             修改人
             </summary>
         </member>
-        <member name="M:FreeSql.Tests.KingbaseES.KingbaseESSelectTest.DateTime_Date_UsesDateTrunc">
-            <summary>
-            .Date 必须生成 date_trunc 截断。
-            KingbaseES 在 Oracle 兼容模式下 date 类型含时分秒，::date 不截断时间，
-            会导致 (列)::date = ('...14:09:07')::date 恒不相等，查询静默返回空集。
-            </summary>
-        </member>
         <member name="M:FreeSql.Tests.MySql.MySqlCodeFirstTest.Tb_alltype.Save">
             <summary>
             保存或添加，如果主键有值则尝试 Update，如果影响的行为 0 则尝试 Insert
