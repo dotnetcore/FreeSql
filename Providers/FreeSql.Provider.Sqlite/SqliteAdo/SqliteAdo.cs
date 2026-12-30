@@ -9,6 +9,7 @@ using Microsoft.Data.Sqlite;
 #else
 using System.Data.SQLite;
 #endif
+using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Linq;
@@ -64,9 +65,9 @@ namespace FreeSql.Sqlite
                 return param;
 
             else if (param is DateTime)
-                return AddslashesTypeHandler(typeof(DateTime), param) ?? string.Concat("'", ((DateTime)param).ToString("yyyy-MM-dd HH:mm:ss"), "'");
+                return AddslashesTypeHandler(typeof(DateTime), param) ?? string.Concat("'", ((DateTime)param).ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture), "'");
             else if (param is DateTime?)
-                return AddslashesTypeHandler(typeof(DateTime?), param) ?? string.Concat("'", ((DateTime)param).ToString("yyyy-MM-dd HH:mm:ss"), "'");
+                return AddslashesTypeHandler(typeof(DateTime?), param) ?? string.Concat("'", ((DateTime)param).ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture), "'");
 
             else if (param is TimeSpan || param is TimeSpan?)
                 return ((TimeSpan)param).TotalSeconds;
