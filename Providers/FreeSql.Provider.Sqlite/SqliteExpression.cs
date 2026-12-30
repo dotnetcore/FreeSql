@@ -210,7 +210,7 @@ namespace FreeSql.Sqlite
                 {
                     case "Now": return _common.Now;
                     case "UtcNow": return _common.NowUtc;
-                    case "Today": return "date(current_timestamp,'localtime')";
+                    case "Today": return "datetime(current_timestamp,'localtime','start of day')";
                     case "MinValue": return "datetime('0001-01-01 00:00:00.000')";
                     case "MaxValue": return "datetime('9999-12-31 23:59:59.999')";
                 }
@@ -219,7 +219,7 @@ namespace FreeSql.Sqlite
             var left = ExpressionLambdaToSql(exp.Expression, tsc);
             switch (exp.Member.Name)
             {
-                case "Date": return $"date({left})";
+                case "Date": return $"datetime({left},'start of day')";
                 case "TimeOfDay": return $"strftime('%H:%M:%S',{left})";
                 case "DayOfWeek": return $"CAST(strftime('%w',{left}) AS INTEGER) ";
                 case "Day": return $"CAST(strftime('%d',{left}) AS INTEGER) ";

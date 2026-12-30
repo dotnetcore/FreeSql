@@ -113,6 +113,59 @@ namespace FreeSql.Tests.SqliteExpression
             //WHERE (cast(date_format(a.`CreateTime`, '%Y-%m-%d') as datetime) = cast(date_format(cast('9999/12/31 23:59:59' as datetime), '%Y-%m-%d') as datetime))
         }
         [Fact]
+        public void DateCompare()
+        {
+            var time = new DateTime(2024, 2, 29, 13, 5, 9);
+            var day = time.Date;
+            var nextDay = day.AddDays(1);
+            var id = (int)g.sqlite.Insert(new Topic { CreateTime = time }).ExecuteIdentity();
+            var query = g.sqlite.Select<Topic>().Where(a => a.Id == id);
+
+            Assert.Equal(day, query.First(a => a.CreateTime.Date));
+            Assert.True(query.Any(a => a.CreateTime.Date == day));
+            Assert.True(query.Any(a => a.CreateTime.Date >= day));
+            Assert.False(query.Any(a => a.CreateTime.Date < day));
+            Assert.True(query.Any(a => a.CreateTime.Date < nextDay));
+            Assert.True(query.Any(a => a.CreateTime >= a.CreateTime.Date));
+            Assert.True(query.Any(a => a.CreateTime.Date < DateTime.Today));
+        }
+        [Fact]
+        public void DateCompareFractionalSeconds()
+        {
+            var time = new DateTime(2024, 2, 29, 13, 5, 9, 501);
+            var day = time.Date;
+            var cutoff = day.AddMilliseconds(501);
+            var id = (int)g.sqlite.Insert(new Topic { CreateTime = time }).ExecuteIdentity();
+            var id2 = (int)g.sqlite.Insert(new Topic { CreateTime = time.AddMilliseconds(1) }).ExecuteIdentity();
+            var query = g.sqlite.Select<Topic>().Where(a => a.Id == id);
+
+            Assert.Equal(time, query.First(a => a.CreateTime));
+            Assert.True(query.Any(a => a.CreateTime.Date == day));
+            Assert.False(query.Any(a => a.CreateTime.Date == cutoff));
+            Assert.True(query.Any(a => a.CreateTime.Date < cutoff));
+
+            var both = g.sqlite.Select<Topic>().Where(a => a.Id == id || a.Id == id2);
+            var time2 = time.AddMilliseconds(1);
+            Assert.Equal(new[] { id }, both.Where(a => a.CreateTime == time).ToList(a => a.Id));
+            both = g.sqlite.Select<Topic>().Where(a => a.Id == id || a.Id == id2);
+            Assert.Equal(new[] { id2 }, both.Where(a => a.CreateTime == time2).ToList(a => a.Id));
+        }
+        [Theory]
+        [InlineData(0)]
+        [InlineData(5010000)]
+        [InlineData(1234567)]
+        public void NoneParameterFractionalSeconds(long ticks)
+        {
+            var time = new DateTime(2024, 2, 29, 13, 5, 9).AddTicks(ticks);
+            var id = (int)g.sqlite.Insert(new Topic { CreateTime = time }).NoneParameter().ExecuteIdentity();
+            var query = g.sqlite.Select<Topic>().Where(a => a.Id == id);
+            Assert.Equal(time, query.First(a => a.CreateTime));
+
+            var time2 = time.AddDays(1);
+            Assert.Equal(1, g.sqlite.Update<Topic>().NoneParameter().Set(a => a.CreateTime, time2).Where(a => a.Id == id).ExecuteAffrows());
+            Assert.Equal(time2, query.First(a => a.CreateTime));
+        }
+        [Fact]
         public void Date()
         {
             var data = new List<object>();
