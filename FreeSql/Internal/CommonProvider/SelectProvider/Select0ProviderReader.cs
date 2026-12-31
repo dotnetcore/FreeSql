@@ -8,6 +8,7 @@ using System.Data.Common;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -384,7 +385,7 @@ namespace FreeSql.Internal.CommonProvider
             return ToListMrPrivate<TReturn>(sql, af, otherData);
         }
         protected List<TReturn> ToListMapReader<TReturn>(ReadAnonymousTypeAfInfo af) => ToListMapReaderPrivate<TReturn>(af, null);
-        static ConcurrentDictionary<string, GetAllFieldExpressionTreeInfo> _dicGetAllFieldExpressionTree = new ConcurrentDictionary<string, GetAllFieldExpressionTreeInfo>();
+        static ConditionalWeakTable<CommonUtils, ConcurrentDictionary<string, GetAllFieldExpressionTreeInfo>> _dicGetAllFieldExpressionTree = new ConditionalWeakTable<CommonUtils, ConcurrentDictionary<string, GetAllFieldExpressionTreeInfo>>();
         public class GetAllFieldExpressionTreeInfo
         {
             public string Field { get; set; }
@@ -393,7 +394,7 @@ namespace FreeSql.Internal.CommonProvider
         }
         public GetAllFieldExpressionTreeInfo GetAllFieldExpressionTreeLevelAll()
         {
-            return _dicGetAllFieldExpressionTree.GetOrAdd($"*{string.Join("+", _tables.Select(a => $"{_orm.Ado.DataType}-{a.Table.DbName}-{a.Table.Type.FullName}-{a.Alias}-{a.Type}"))}", s =>
+            return _dicGetAllFieldExpressionTree.GetOrCreateValue(_commonUtils).GetOrAdd($"*{string.Join("+", _tables.Select(a => $"{_orm.Ado.DataType}-{a.Table.DbName}-{a.Table.Type.FullName}-{a.Alias}-{a.Type}"))}", s =>
             {
                 var type = _tables.First().Table.TypeLazy ?? _tables.First().Table.Type;
                 var ormExp = Expression.Parameter(typeof(IFreeSql), "orm");
@@ -543,7 +544,6 @@ namespace FreeSql.Internal.CommonProvider
                 };
             });
         }
-        static EventHandler<Aop.AuditDataReaderEventArgs> _OldAuditDataReaderHandler;
         public GetAllFieldExpressionTreeInfo GetAllFieldExpressionTreeLevel2(bool isRereadSql = true)
         {
             if (_diymemexpWithTempQuery != null)
@@ -563,12 +563,8 @@ namespace FreeSql.Internal.CommonProvider
                     Read = (orm, dr) => throw new Exception("GetAllFieldExpressionTreeInfo.Read Is Null")
                 };
             }
-            if (_OldAuditDataReaderHandler != _orm.Aop.AuditDataReaderHandler)
-            {
-                _OldAuditDataReaderHandler = _orm.Aop.AuditDataReaderHandler; //清除单表 ExppressionTree
-                _dicGetAllFieldExpressionTree.TryRemove($"{_orm.Ado.DataType}-{_tables[0].Table.DbName}-{_tables[0].Table.Type.FullName}-{_tables[0].Alias}-{_tables[0].Type}", out var oldet);
-            }
-            return _dicGetAllFieldExpressionTree.GetOrAdd(string.Join("+", _tables.Select(a => $"{_orm.Ado.DataType}-{a.Table.DbName}-{a.Table.Type.FullName}-{a.Alias}-{a.Type}-{(isRereadSql ? 1 : 0)}")), s =>
+            var hasAuditDataReader = _orm.Aop.AuditDataReaderHandler != null ? 1 : 0;
+            return _dicGetAllFieldExpressionTree.GetOrCreateValue(_commonUtils).GetOrAdd($"{string.Join("+", _tables.Select(a => $"{_orm.Ado.DataType}-{a.Table.DbName}-{a.Table.Type.FullName}-{a.Alias}-{a.Type}-{(isRereadSql ? 1 : 0)}"))}-{hasAuditDataReader}", s =>
             {
                 var tb1 = _tables.First().Table;
                 var type = tb1.TypeLazy ?? tb1.Type;
